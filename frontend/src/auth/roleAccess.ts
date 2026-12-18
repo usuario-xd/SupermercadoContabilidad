@@ -34,6 +34,7 @@ export function rolPuedeVerRuta(rol: string | null | undefined, path: string): b
       '/comprobantes',
       '/libro-diario',
       '/libro-mayor',
+      '/estados-financieros',
       '/cuentas-por-cobrar',
       '/cuentas-por-pagar',
     ].includes(path);

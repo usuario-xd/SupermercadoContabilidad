@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { RotateCw, UserPlus } from 'lucide-react';
-import { Field, PageHeader, Table, type Column } from '../components/ui';
+import { Pencil, RotateCw, Trash2, UserPlus } from 'lucide-react';
+import { Badge, Field, IconButton, Modal, PageHeader, Stat, Table, type Column } from '../components/ui';
+import { coincide } from '../lib/format';
+import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
 
 interface Usuario {
@@ -38,12 +40,14 @@ const formularioVacio: NuevoUsuario = {
   idSucursal: '',
 };
 
-const columnas: Column<Usuario>[] = [
+const ROLES = ['Administrador', 'Cajero', 'Almacenero', 'Contador'];
+
+const columnasBase: Column<Usuario>[] = [
   { titulo: 'Nombre', celda: (usuario) => usuario.nombre },
   { titulo: 'CI', celda: (usuario) => usuario.Ci },
   { titulo: 'Celular', celda: (usuario) => usuario.Celular },
   { titulo: 'Correo', celda: (usuario) => usuario.email },
-  { titulo: 'Rol', celda: (usuario) => usuario.Rol },
+  { titulo: 'Rol', celda: (usuario) => <Badge tono="info">{usuario.Rol}</Badge> },
   { titulo: 'Sucursal', celda: (usuario) => usuario.sucursal },
 ];
 
@@ -56,6 +60,60 @@ export function Usuarios() {
   const [recarga, setRecarga] = useState(0);
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
+  const { usuario: yo } = useAuth();
+  const [q, setQ] = useState('');
+  const [rolFiltro, setRolFiltro] = useState('');
+  const [edicion, setEdicion] = useState<(NuevoUsuario & { id: number }) | null>(null);
+  const [borrar, setBorrar] = useState<Usuario | null>(null);
+  const [errorModal, setErrorModal] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const idSucursalDe = (u: Usuario) => sucursales.find((s) => s.ubicacion === u.sucursal)?.id ?? '';
+  const filas = usuarios.filter((u) => coincide(`${u.nombre} ${u.Ci} ${u.email} ${u.Rol}`, q) && (!rolFiltro || u.Rol === rolFiltro));
+  const roles = [...new Set([...ROLES, ...usuarios.map((u) => u.Rol)])];
+
+  const guardarEdicion = async (evento: FormEvent) => {
+    evento.preventDefault();
+    if (!edicion) return;
+    setOcupado(true);
+    setErrorModal('');
+    try {
+      const { id, Contraseña, idSucursal, ...resto } = edicion;
+      await api.patch(`/usuarios/${id}`, { ...resto, ...(idSucursal !== '' ? { idSucursal: Number(idSucursal) } : {}), ...(Contraseña ? { Contraseña } : {}) });
+      setEdicion(null);
+      setMensaje('Usuario actualizado correctamente.');
+      setRecarga((n) => n + 1);
+    } catch (fallo) {
+      setErrorModal(fallo instanceof Error ? fallo.message : 'No se pudo actualizar el usuario.');
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const eliminar = async () => {
+    if (!borrar) return;
+    setOcupado(true);
+    setErrorModal('');
+    try {
+      await api.delete(`/usuarios/${borrar.id}`);
+      setUsuarios((actuales) => actuales.filter((u) => u.id !== borrar.id));
+      setBorrar(null);
+      setMensaje('Usuario eliminado.');
+    } catch (fallo) {
+      setErrorModal(fallo instanceof Error ? fallo.message : 'No se pudo eliminar el usuario.');
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const columnas: Column<Usuario>[] = [...columnasBase, {
+    titulo: 'Acciones',
+    celda: (u) => (
+      <div className="row tight">
+        <IconButton label="Editar" tono="info" onClick={() => { setErrorModal(''); setEdicion({ id: u.id, nombre: u.nombre, Celular: u.Celular, Ci: u.Ci, email: u.email, Contraseña: '', Rol: u.Rol, idSucursal: idSucursalDe(u) }); }}><Pencil size={16} /></IconButton>
+        {u.email !== yo?.email && <IconButton label="Eliminar" tono="bad" onClick={() => { setErrorModal(''); setBorrar(u); }}><Trash2 size={16} /></IconButton>}
+      </div>
+    ),
+  }];
 
   useEffect(() => {
     let vigente = true;
@@ -108,7 +166,11 @@ export function Usuarios() {
 
   return (
     <>
-      <PageHeader titulo="Usuarios" subtitulo="Crea cuentas para el personal del supermercado" />
+      <PageHeader titulo="Usuarios" subtitulo="Crea y administra las cuentas del personal del supermercado" />
+      <div className="stats">
+        <Stat label="Usuarios" valor={usuarios.length} />
+        {ROLES.slice(1).map((r) => <Stat key={r} label={`${r}s`} valor={usuarios.filter((u) => u.Rol.toLowerCase() === r.toLowerCase()).length} />)}
+      </div>
       <section className="card">
         <h2>Crear usuario</h2>
         <form onSubmit={crearUsuario}>
@@ -126,7 +188,10 @@ export function Usuarios() {
               <input type="email" value={formulario.email} onChange={(e) => cambiarCampo('email', e.target.value)} required autoComplete="email" />
             </Field>
             <Field label="Rol">
-              <input value={formulario.Rol} onChange={(e) => cambiarCampo('Rol', e.target.value)} required placeholder="Ej. Cajero" />
+              <select value={formulario.Rol} onChange={(e) => cambiarCampo('Rol', e.target.value)} required>
+                <option value="">Selecciona un rol</option>
+                {ROLES.map((r) => <option key={r}>{r}</option>)}
+              </select>
             </Field>
             <Field label="Sucursal">
               <select
@@ -163,12 +228,49 @@ export function Usuarios() {
             <RotateCw size={15} /> Actualizar
           </button>
         </div>
+        <div className="filters" style={{ marginBottom: 12 }}>
+          <Field label="Buscar"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, CI, correo…" /></Field>
+          <Field label="Rol"><select value={rolFiltro} onChange={(e) => setRolFiltro(e.target.value)}><option value="">Todos</option>{roles.map((r) => <option key={r}>{r}</option>)}</select></Field>
+        </div>
         <Table
           columnas={columnas}
-          filas={usuarios}
+          filas={filas}
           vacio={cargando ? 'Cargando usuarios…' : 'No hay usuarios registrados.'}
         />
       </section>
+      {edicion && (
+        <Modal titulo="Editar usuario" onClose={() => setEdicion(null)}>
+          <form onSubmit={guardarEdicion}>
+            <div className="form-grid">
+              <Field label="Nombre"><input value={edicion.nombre} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} required /></Field>
+              <Field label="CI"><input value={edicion.Ci} onChange={(e) => setEdicion({ ...edicion, Ci: e.target.value })} required /></Field>
+              <Field label="Celular"><input type="tel" value={edicion.Celular} onChange={(e) => setEdicion({ ...edicion, Celular: e.target.value })} required /></Field>
+              <Field label="Correo"><input type="email" value={edicion.email} onChange={(e) => setEdicion({ ...edicion, email: e.target.value })} required /></Field>
+              <Field label="Rol"><select value={edicion.Rol} onChange={(e) => setEdicion({ ...edicion, Rol: e.target.value })} required>{roles.map((r) => <option key={r}>{r}</option>)}</select></Field>
+              <Field label="Sucursal"><select value={edicion.idSucursal} onChange={(e) => setEdicion({ ...edicion, idSucursal: e.target.value ? Number(e.target.value) : '' })} required>
+                <option value="">Selecciona una sucursal</option>
+                {sucursales.map((s) => <option key={s.id} value={s.id}>{s.ubicacion}</option>)}
+              </select></Field>
+              <Field label="Nueva contraseña (opcional)"><input type="password" value={edicion.Contraseña} onChange={(e) => setEdicion({ ...edicion, Contraseña: e.target.value })} autoComplete="new-password" placeholder="Dejar vacío para no cambiarla" /></Field>
+            </div>
+            {errorModal && <p className="bad" role="alert">{errorModal}</p>}
+            <div className="row end">
+              <button type="button" className="btn" onClick={() => setEdicion(null)}>Cancelar</button>
+              <button type="submit" className="btn primary" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar cambios'}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {borrar && (
+        <Modal titulo="Eliminar usuario" onClose={() => setBorrar(null)}>
+          <p>¿Eliminar a <b>{borrar.nombre}</b> ({borrar.email})? Esta acción no se puede deshacer.</p>
+          {errorModal && <p className="bad" role="alert">{errorModal}</p>}
+          <div className="row end">
+            <button className="btn" onClick={() => setBorrar(null)}>Cancelar</button>
+            <button className="btn danger" onClick={eliminar} disabled={ocupado}>{ocupado ? 'Eliminando…' : 'Eliminar'}</button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

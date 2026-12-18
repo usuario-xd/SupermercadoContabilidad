@@ -10,6 +10,7 @@ import { DetalleOperacion, ListaOperaciones, NuevaOperacion } from './pages/Oper
 import { Clientes, Inventario, PlanCuentas, Productos, Proveedores } from './pages/Catalogos';
 import { Comprobantes, Kardex, LibroDiario, LibroMayor } from './pages/Contabilidad';
 import { CuentasPendientes } from './pages/Cuentas';
+import { Estados } from './pages/Estados';
 import { Usuarios } from './pages/Usuarios';
 import { Login } from './pages/Login';
 import './styles.css';
@@ -37,6 +38,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="comprobantes" element={<Comprobantes />} />
               <Route path="libro-diario" element={<LibroDiario />} />
               <Route path="libro-mayor" element={<LibroMayor />} />
+              <Route path="estados-financieros" element={<Estados />} />
               <Route path="cuentas-por-cobrar" element={<CuentasPendientes key="v" clase="venta" />} />
               <Route path="cuentas-por-pagar" element={<CuentasPendientes key="c" clase="compra" />} />
               <Route path="usuarios" element={<Usuarios />} />

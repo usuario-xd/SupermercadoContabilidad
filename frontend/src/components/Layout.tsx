@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ArrowDownToLine, ArrowUpFromLine, BarChart3, BookOpen, ChevronDown, ClipboardList, FileText, LayoutDashboard, Library, ListTree, LogOut, Menu, Moon, Package, ShoppingBag, ShoppingCart, Sun, Tags, Truck, UserPlus, Users, Warehouse } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, BarChart3, BookOpen, ChevronDown, ClipboardList, FileText, LayoutDashboard, Library, ListTree, LogOut, Menu, Moon, Package, Scale, ShoppingBag, ShoppingCart, Sun, Tags, Truck, UserPlus, Users, Warehouse } from 'lucide-react';
 import { useStore } from '../data/store';
 import { api } from '../lib/api';
 import { useAuth } from '../auth/AuthContext';
@@ -8,7 +8,7 @@ import { esAlmacenero, esContador, rolPuedeVerRuta } from '../auth/roleAccess';
 
 const MENU = [
   { grupo: '', items: [['/', 'Panel principal', LayoutDashboard], ['/ventas', 'Ventas', ShoppingBag], ['/clientes', 'Clientes', Users], ['/compras', 'Compras', Package], ['/inventario', 'Inventario', Warehouse], ['/productos', 'Productos', Tags], ['/proveedores', 'Proveedores', Truck], ['/kardex', 'Kardex', ClipboardList]] },
-  { grupo: 'Contabilidad', items: [['/plan-cuentas', 'Plan de cuentas', ListTree], ['/comprobantes', 'Comprobantes', FileText], ['/libro-diario', 'Libro diario', BookOpen], ['/libro-mayor', 'Libro mayor', Library], ['/cuentas-por-cobrar', 'Cuentas por cobrar', ArrowDownToLine], ['/cuentas-por-pagar', 'Cuentas por pagar', ArrowUpFromLine]] },
+  { grupo: 'Contabilidad', items: [['/plan-cuentas', 'Plan de cuentas', ListTree], ['/comprobantes', 'Comprobantes', FileText], ['/libro-diario', 'Libro diario', BookOpen], ['/libro-mayor', 'Libro mayor', Library], ['/estados-financieros', 'Estados financieros', Scale], ['/cuentas-por-cobrar', 'Cuentas por cobrar', ArrowDownToLine], ['/cuentas-por-pagar', 'Cuentas por pagar', ArrowUpFromLine]] },
   { grupo: 'Gestión', items: [['/reportes', 'Reportes', BarChart3], ['/usuarios', 'Usuarios', UserPlus]] },
 ] as const;
 
