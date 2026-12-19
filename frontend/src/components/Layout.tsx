@@ -86,7 +86,7 @@ export function Layout() {
   return (
     <div className="app">
       <aside className={abierto ? 'open' : ''}>
-        <div className="brand"><span><ShoppingCart size={20} /></span> Comercio</div>
+        <div className="brand"><span><ShoppingCart size={20} /></span> Supermercado UPDS</div>
         <nav>
           {MENU.map((s) => {
             const items = s.items.filter(([to]) => rolPuedeVerRuta(usuario?.Rol, to));

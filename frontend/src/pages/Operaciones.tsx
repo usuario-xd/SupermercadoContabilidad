@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Ban, Eye, Plus, Printer, Trash2 } from 'lucide-react';
+import { Ban, Eye, Plus, Printer, Trash2, UserPlus } from 'lucide-react';
 import { Badge, Field, IconButton, Modal, PageHeader, Table } from '../components/ui';
 import { useAuth } from '../auth/AuthContext';
 import { esAlmacenero, esCajero } from '../auth/roleAccess';
 import { useStore } from '../data/store';
-import type { Item, Operacion } from '../data/types';
+import { persistencia } from '../data/backend';
+import type { Cliente, Item, Operacion } from '../data/types';
 import { ahora, bs, coincide, enRango, fecha, fechaHora, num } from '../lib/format';
 
 type Clase = 'venta' | 'compra';
@@ -107,6 +108,26 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
   const [observaciones, setObservaciones] = useState('');
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
+  const clienteVacio = { nombre: '', apellido: '', ci: '', referencia: '', correo: '', credito: 0, fechaNacimiento: '1990-01-01' };
+  const [nuevoCliente, setNuevoCliente] = useState<Omit<Cliente, 'id'> | null>(null);
+  const [errorCliente, setErrorCliente] = useState('');
+  const [guardandoCliente, setGuardandoCliente] = useState(false);
+  const guardarCliente = async () => {
+    if (!nuevoCliente) return;
+    setGuardandoCliente(true);
+    setErrorCliente('');
+    try {
+      const creado = await persistencia.cliente.crear(nuevoCliente);
+      s.setClientes([...s.clientes, creado]);
+      setTercero(`${creado.nombre} ${creado.apellido}`);
+      setNuevoCliente(null);
+    } catch (e) {
+      setErrorCliente(e instanceof Error ? e.message : 'No se pudo registrar el cliente.');
+    } finally {
+      setGuardandoCliente(false);
+    }
+  };
+  const clienteValido = !!nuevoCliente && !!nuevoCliente.nombre.trim() && !!nuevoCliente.apellido.trim() && !!nuevoCliente.ci.trim() && /^\d+$/.test(nuevoCliente.referencia.trim());
   useEffect(() => {
     if (!sucursal && s.sucursales.length) setSucursal(s.sucursales[0]);
   }, [s.sucursales, sucursal]);
@@ -160,6 +181,7 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
           <input list="terceros" value={tercero} onChange={(e) => setTercero(e.target.value)} placeholder={`Buscar ${t.tercero.toLowerCase()}…`} />
           <datalist id="terceros">{terceros.map((x) => <option key={x} value={x} />)}</datalist>
         </Field>
+        {esVenta && <button type="button" className="btn" onClick={() => { setErrorCliente(''); setNuevoCliente({ ...clienteVacio }); }}><UserPlus size={16} /> Nuevo cliente</button>}
         <Field label="Tipo"><select value={tipo} onChange={(e) => { setTipo(e.target.value as Operacion['tipo']); setRecibido(''); }}>{TIPOS.map((x) => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Sucursal">
           {sucursalFija
@@ -226,6 +248,25 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
           </div>
         </div>
       </div>
+      {nuevoCliente && (
+        <Modal titulo="Registrar cliente" onClose={() => setNuevoCliente(null)}>
+          <form onSubmit={(e) => { e.preventDefault(); if (clienteValido) void guardarCliente(); }}>
+            <div className="form-grid">
+              <Field label="Nombre"><input autoFocus value={nuevoCliente.nombre} onChange={(e) => setNuevoCliente({ ...nuevoCliente, nombre: e.target.value })} required /></Field>
+              <Field label="Apellido"><input value={nuevoCliente.apellido} onChange={(e) => setNuevoCliente({ ...nuevoCliente, apellido: e.target.value })} required /></Field>
+              <Field label="Carnet (CI)"><input value={nuevoCliente.ci} onChange={(e) => setNuevoCliente({ ...nuevoCliente, ci: e.target.value })} required /></Field>
+              <Field label="Teléfono"><input type="tel" inputMode="numeric" value={nuevoCliente.referencia} onChange={(e) => setNuevoCliente({ ...nuevoCliente, referencia: e.target.value })} required /></Field>
+              <Field label="Correo (opcional)"><input type="email" value={nuevoCliente.correo} onChange={(e) => setNuevoCliente({ ...nuevoCliente, correo: e.target.value })} /></Field>
+              <Field label="Límite de crédito (Bs)"><input type="number" min={0} value={nuevoCliente.credito} onChange={(e) => setNuevoCliente({ ...nuevoCliente, credito: Number(e.target.value) })} /></Field>
+            </div>
+            {errorCliente && <p className="bad" role="alert">{errorCliente}</p>}
+            <div className="row end">
+              <button type="button" className="btn" onClick={() => setNuevoCliente(null)}>Cancelar</button>
+              <button type="submit" className="btn primary" disabled={!clienteValido || guardandoCliente}>{guardandoCliente ? 'Guardando…' : 'Registrar y seleccionar'}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }

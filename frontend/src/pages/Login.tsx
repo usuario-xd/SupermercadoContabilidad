@@ -48,7 +48,7 @@ export function Login() {
   return (
     <div className="login-screen">
       <section className="card login-card">
-        <div className="login-brand"><span><ShoppingCart size={20} /></span><b>Comercio</b></div>
+        <div className="login-brand"><span><ShoppingCart size={20} /></span><b>Supermercado UPDS</b></div>
         <h1>Iniciar sesión</h1>
         <p className="muted">Ingresa con el correo y la contraseña de tu usuario.</p>
         {errorInicial && <p className="bad" role="alert">{errorInicial}</p>}
