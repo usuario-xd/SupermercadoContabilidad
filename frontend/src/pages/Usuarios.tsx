@@ -41,6 +41,7 @@ const formularioVacio: NuevoUsuario = {
   idSucursal: '',
 };
 
+const soloDigitos = (v: string) => v.replace(/\D/g, '');
 const ROLES = ['Administrador', 'Cajero', 'Almacenero', 'Contador'];
 
 const columnasBase: Column<Usuario>[] = [
@@ -196,10 +197,10 @@ export function Usuarios() {
               <input value={formulario.nombre} onChange={(e) => cambiarCampo('nombre', e.target.value)} required autoComplete="name" />
             </Field>
             <Field label="Carnet de identidad (CI)" aviso={avisosNuevo.Ci}>
-              <input value={formulario.Ci} onChange={(e) => cambiarCampo('Ci', e.target.value)} required />
+              <input inputMode="numeric" value={formulario.Ci} onChange={(e) => cambiarCampo('Ci', soloDigitos(e.target.value))} required />
             </Field>
             <Field label="Celular" aviso={avisosNuevo.Celular}>
-              <input type="tel" value={formulario.Celular} onChange={(e) => cambiarCampo('Celular', e.target.value)} required autoComplete="tel" />
+              <input type="tel" value={formulario.Celular} onChange={(e) => cambiarCampo('Celular', soloDigitos(e.target.value))} required autoComplete="tel" />
             </Field>
             <Field label="Correo electrónico" aviso={avisosNuevo.email}>
               <input type="email" value={formulario.email} onChange={(e) => cambiarCampo('email', e.target.value)} required autoComplete="email" />
@@ -260,8 +261,8 @@ export function Usuarios() {
           <form onSubmit={guardarEdicion}>
             <div className="form-grid">
               <Field label="Nombre" aviso={avisosEdicion.nombre}><input value={edicion.nombre} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} required /></Field>
-              <Field label="CI" aviso={avisosEdicion.Ci}><input value={edicion.Ci} onChange={(e) => setEdicion({ ...edicion, Ci: e.target.value })} required /></Field>
-              <Field label="Celular" aviso={avisosEdicion.Celular}><input type="tel" value={edicion.Celular} onChange={(e) => setEdicion({ ...edicion, Celular: e.target.value })} required /></Field>
+              <Field label="CI" aviso={avisosEdicion.Ci}><input inputMode="numeric" value={edicion.Ci} onChange={(e) => setEdicion({ ...edicion, Ci: soloDigitos(e.target.value) })} required /></Field>
+              <Field label="Celular" aviso={avisosEdicion.Celular}><input type="tel" value={edicion.Celular} onChange={(e) => setEdicion({ ...edicion, Celular: soloDigitos(e.target.value) })} required /></Field>
               <Field label="Correo" aviso={avisosEdicion.email}><input type="email" value={edicion.email} onChange={(e) => setEdicion({ ...edicion, email: e.target.value })} required /></Field>
               <Field label="Rol"><select value={edicion.Rol} onChange={(e) => setEdicion({ ...edicion, Rol: e.target.value })} required>{roles.map((r) => <option key={r}>{r}</option>)}</select></Field>
               <Field label="Sucursal"><select value={edicion.idSucursal} onChange={(e) => setEdicion({ ...edicion, idSucursal: e.target.value ? Number(e.target.value) : '' })} required>

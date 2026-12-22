@@ -1,5 +1,4 @@
 import { api } from '../lib/api';
-import { ahora } from '../lib/format';
 import type { Asiento, Cliente, Cuenta, Operacion, Producto, Proveedor, RegistroInventario } from './types';
 
 type Decimal = number | string;
@@ -90,7 +89,7 @@ export const desdeBackend = {
     proveedor: Proveedor ? `${Proveedor.nombre} ${Proveedor.apellido}`.trim() : '',
     precio: numero(item.precio),
     costo: numero(item.costo),
-    fechaIngreso: item.fechaIngreso.slice(0, 10),
+    fechaIngreso: fechaLocal(item.fechaIngreso).slice(0, 10),
   }),
   cliente: (item: BackendCliente): Cliente => ({
     id: item.id,
@@ -175,7 +174,7 @@ function operacionDto(
   proveedores: Proveedor[],
 ) {
   return {
-    Fecha: new Date(item.fecha).toISOString(),
+    // La fecha no se envía: el backend registra el momento en que recibe la operación.
     Subtotal: (item.total + item.descuento).toFixed(2),
     Descuento: item.descuento.toFixed(2),
     Total: item.total.toFixed(2),
@@ -263,7 +262,7 @@ export const backend = {
 export const persistencia = {
   producto: {
     crear: async (item: Omit<Producto, 'id'>) =>
-      desdeBackend.producto(await api.post<BackendProducto>('/producto', { ...productoDto(item), fechaIngreso: ahora().slice(0, 10) })),
+      desdeBackend.producto(await api.post<BackendProducto>('/producto', productoDto(item))),
     actualizar: async (item: Producto) =>
       desdeBackend.producto(await api.patch<BackendProducto>(`/producto/${item.id}`, productoDto(item))),
     eliminar: (id: number) => api.delete(`/producto/${id}`),
@@ -303,8 +302,8 @@ export function productoDto(item: Omit<Producto, 'id'>) {
     stockMinimo: item.stockMinimo,
     estado: item.estado,
     fechaVencimiento: item.fechaVencimiento,
-    // fechaIngreso no se envía aquí: se fija al registrar el producto y no se modifica después.
-    ...(item.proveedorId ? { Proveedor: { id: item.proveedorId } } : {}),
+    // fechaIngreso no se envía: el backend la fija al registrar el producto y no cambia después.
+    idProveedor: item.proveedorId,
   };
 }
 

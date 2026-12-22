@@ -5,7 +5,6 @@ const BASE = process.env.API_URL ?? 'http://localhost:3000';
 const email = process.argv[2] ?? 'agustinadministrador@gmail.com';
 const password = process.argv[3] ?? 'agustinadministrador123';
 
-const hoy = new Date().toISOString().slice(0, 10);
 const en = (meses) => { const d = new Date(); d.setMonth(d.getMonth() + meses); return d.toISOString().slice(0, 10); };
 
 const productos = [
@@ -27,7 +26,7 @@ const productos = [
   ['PRU016', 'Jabón de tocador', 'Higiene', 4.5, 75, 20],
 ].map(([codigo, nombre, categoria, precio, stock, stockMinimo]) => ({
   codigo, nombre, categoria, precio: precio.toFixed(2), stock, stockMinimo,
-  estado: 'Disponible', fechaVencimiento: en(8), fechaIngreso: hoy,
+  estado: 'Disponible', fechaVencimiento: en(8),
 }));
 
 const clientes = [
@@ -57,13 +56,14 @@ const cis = new Set((await existentes('/cliente')).map((c) => c.Ci));
 
 // Cada producto queda asignado a un proveedor (según su categoría); sin proveedor no se puede comprar.
 const proveedores = await existentes('/proveedor');
+if (!proveedores.length) throw new Error('No hay proveedores. Corre primero `npm run seed`.');
 const categorias = [...new Set(productos.map((p) => p.categoria))];
 const proveedorDe = (p) => proveedores[categorias.indexOf(p.categoria) % proveedores.length];
 
 let np = 0, nc = 0;
 for (const p of productos) if (!cods.has(p.codigo)) {
   const proveedor = proveedorDe(p);
-  await llamar('/producto', 'POST', { ...p, ...(proveedor ? { Proveedor: { id: proveedor.id } } : {}) }, cookie);
+  await llamar('/producto', 'POST', { ...p, idProveedor: proveedor.id }, cookie);
   np++;
 }
 for (const c of clientes) if (!cis.has(c.Ci)) { await llamar('/cliente', 'POST', c, cookie); nc++; }

@@ -4,7 +4,7 @@ import { coincide } from '../lib/format';
 import { buscarRepetidos, repetidosGuardados, type Avisos, type Regla } from '../lib/duplicados';
 import { AvisoRepetidos, Field, IconButton, Modal, PageHeader, Table, type Column } from './ui';
 
-export interface Campo<T> { key: keyof T & string; label: string; type?: 'text' | 'number' | 'email' | 'date'; opciones?: (string | { valor: number | string; texto: string })[]; opcional?: boolean; soloLectura?: boolean }
+export interface Campo<T> { key: keyof T & string; label: string; type?: 'text' | 'number' | 'email' | 'date'; opciones?: (string | { valor: number | string; texto: string })[]; opcional?: boolean; soloLectura?: boolean; soloDigitos?: boolean }
 
 interface Props<T> {
   titulo: string; subtitulo: string; singular: string;
@@ -150,7 +150,7 @@ export function Crud<T extends { id: number }>({ titulo, subtitulo, singular, da
                   <Field key={c.key} label={c.label} aviso={avisos[c.key]}>
                     {c.opciones
                       ? <select {...comun} onChange={(e) => set(e.target.value)}>{c.opciones.map((o) => typeof o === 'string' ? <option key={o}>{o}</option> : <option key={o.valor} value={o.valor}>{o.texto}</option>)}</select>
-                      : <input {...comun} readOnly={c.soloLectura} type={c.type ?? 'text'} min={c.type === 'number' ? 0 : undefined} step={c.type === 'number' ? 'any' : undefined} onChange={(e) => set(e.target.value)} />}
+                      : <input {...comun} readOnly={c.soloLectura} inputMode={c.soloDigitos ? 'numeric' : undefined} type={c.type ?? 'text'} min={c.type === 'number' ? 0 : undefined} step={c.type === 'number' ? 'any' : undefined} onChange={(e) => set(c.soloDigitos ? e.target.value.replace(/\D/g, '') : e.target.value)} />}
                   </Field>
                 );
               })}

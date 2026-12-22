@@ -144,7 +144,7 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
   /** En una compra solo valen los productos asignados al proveedor elegido. */
   const loVende = (id: number) => esVenta || (!!proveedor && s.productos.find((p) => p.id === id)?.proveedorId === proveedor.id);
   const ajenos = proveedor ? items.filter((i) => !loVende(i.productoId)) : [];
-  const encontrados = s.productos.filter((p) => p.estado === 'Disponible' && loVende(p.id) && coincide(`${p.codigo} ${p.nombre}`, q));
+  const encontrados = s.productos.filter((p) => (!esVenta || p.estado === 'Disponible') && loVende(p.id) && coincide(`${p.codigo} ${p.nombre}`, q));
   const stock = (id: number) => s.productos.find((p) => p.id === id)?.stock ?? 0;
   const maximo = (id: number) => (esVenta ? stock(id) : 1_000_000);
 
@@ -211,7 +211,7 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
           <Table filas={encontrados} porPagina={6} vacio={esVenta ? undefined
             : !proveedor ? 'Elige primero un proveedor para ver los productos que vende.'
             : q ? 'Este proveedor no vende ningún producto con ese nombre o código.'
-            : 'Este proveedor no tiene productos disponibles. Asígnalos en Productos.'} columnas={[
+            : 'Este proveedor no tiene productos asignados. Asígnalos en Productos.'} columnas={[
             { titulo: 'Código', celda: (p) => p.codigo },
             { titulo: 'Producto', celda: (p) => p.nombre },
             { titulo: 'Precio', num: true, celda: (p) => bs(p.precio) },
@@ -271,7 +271,7 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
               <Field label="Nombre"><input autoFocus value={nuevoCliente.nombre} onChange={(e) => setNuevoCliente({ ...nuevoCliente, nombre: e.target.value })} required /></Field>
               <Field label="Apellido" aviso={avisosCliente.apellido}><input value={nuevoCliente.apellido} onChange={(e) => setNuevoCliente({ ...nuevoCliente, apellido: e.target.value })} required /></Field>
               <Field label="Carnet (CI)" aviso={avisosCliente.ci}><input value={nuevoCliente.ci} onChange={(e) => setNuevoCliente({ ...nuevoCliente, ci: e.target.value })} required /></Field>
-              <Field label="Teléfono" aviso={avisosCliente.referencia}><input type="tel" inputMode="numeric" value={nuevoCliente.referencia} onChange={(e) => setNuevoCliente({ ...nuevoCliente, referencia: e.target.value })} required /></Field>
+              <Field label="Teléfono" aviso={avisosCliente.referencia}><input type="tel" inputMode="numeric" value={nuevoCliente.referencia} onChange={(e) => setNuevoCliente({ ...nuevoCliente, referencia: e.target.value.replace(/\D/g, '') })} required /></Field>
               <Field label="Correo (opcional)" aviso={avisosCliente.correo}><input type="email" value={nuevoCliente.correo} onChange={(e) => setNuevoCliente({ ...nuevoCliente, correo: e.target.value })} /></Field>
               <Field label="Límite de crédito (Bs)"><input type="number" min={0} value={nuevoCliente.credito} onChange={(e) => setNuevoCliente({ ...nuevoCliente, credito: Number(e.target.value) })} /></Field>
             </div>

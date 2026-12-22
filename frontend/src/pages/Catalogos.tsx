@@ -85,7 +85,7 @@ export function Clientes() {
     ]}
     nuevo={{ nombre: '', apellido: '', ci: '', referencia: '', correo: '', credito: 0, fechaNacimiento: '' }}
     campos={[{ key: 'nombre', label: 'Nombre' }, { key: 'apellido', label: 'Apellido' }, { key: 'ci', label: 'Carnet (CI)' },
-      { key: 'referencia', label: 'Teléfono de referencia' }, { key: 'correo', label: 'Correo', type: 'email', opcional: true },
+      { key: 'referencia', label: 'Teléfono de referencia', soloDigitos: true }, { key: 'correo', label: 'Correo', type: 'email', opcional: true },
       { key: 'credito', label: 'Límite de crédito (Bs)', type: 'number' },
       { key: 'fechaNacimiento', label: 'Fecha de nacimiento', type: 'date' }]} persistencia={persistencia.cliente}
     unicos={reglasCliente} describir={nombreCompleto} recargar={backend.clientes} />;
@@ -136,7 +136,7 @@ export function Proveedores() {
       { titulo: 'Estado', celda: (p) => <Badge>{p.estado}</Badge> },
     ]}
     nuevo={{ nit: '', nombre: '', apellido: '', telefono: '', correo: '', producto_que_provee: '', estado: 'Activo' }}
-    campos={[{ key: 'nit', label: 'NIT' }, { key: 'nombre', label: 'Nombre' }, { key: 'apellido', label: 'Apellido' }, { key: 'telefono', label: 'Teléfono' },
+    campos={[{ key: 'nit', label: 'NIT', soloDigitos: true }, { key: 'nombre', label: 'Nombre' }, { key: 'apellido', label: 'Apellido' }, { key: 'telefono', label: 'Teléfono', soloDigitos: true },
       { key: 'correo', label: 'Correo', type: 'email', opcional: true }, { key: 'producto_que_provee', label: 'Producto que provee', opcional: true },
       { key: 'estado', label: 'Estado', opciones: ESTADOS }]} persistencia={persistenciaProveedores}
     unicos={reglasProveedor} describir={nombreCompleto} recargar={backend.proveedores} />
