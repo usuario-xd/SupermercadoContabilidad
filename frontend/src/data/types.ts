@@ -1,4 +1,4 @@
-export interface Producto { id: number; codigo: string; nombre: string; categoria: string; precio: number; costo?: number; stock: number; stockMinimo: number; estado: string; fechaVencimiento: string; fechaIngreso: string }
+export interface Producto { id: number; codigo: string; nombre: string; categoria: string; precio: number; costo?: number; stock: number; stockMinimo: number; estado: string; fechaVencimiento: string; fechaIngreso: string; proveedorId: number; proveedor: string }
 export interface Cliente { id: number; nombre: string; apellido: string; ci: string; referencia: string; correo: string; credito: number; fechaNacimiento: string }
 export interface Proveedor { id: number; nit: string; nombre: string; apellido: string; telefono: string; correo: string; producto_que_provee: string; estado: string }
 export interface Cuenta { id: number; codigo: string; nombre: string }

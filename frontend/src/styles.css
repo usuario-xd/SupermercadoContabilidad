@@ -150,4 +150,12 @@ tbody tr:hover { background:var(--soft) !important; }
 .login-card { box-shadow:0 20px 50px #10182818; }
 tfoot td { border-top:2px solid var(--line); background:var(--soft); }
 .alert-row { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px dashed var(--line); }
+
+/* ---- Datos repetidos y campos fijos ---- */
+.field.invalid input, .field.invalid select { border-color:var(--bad); }
+input[readonly] { background:var(--soft); color:var(--muted); cursor:default; }
+.notice { border-left:4px solid var(--warn); }
+.notice summary { color:var(--warn); font-weight:600; cursor:pointer; }
+.notice summary svg { vertical-align:-3px; }
+.notice ul { margin:10px 0 0 20px; overflow-wrap:anywhere; }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; } }

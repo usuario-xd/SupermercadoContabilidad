@@ -55,7 +55,16 @@ const existentes = async (ruta) => (await (await llamar(ruta, 'GET', null, cooki
 const cods = new Set((await existentes('/producto')).map((p) => p.codigo));
 const cis = new Set((await existentes('/cliente')).map((c) => c.Ci));
 
+// Cada producto queda asignado a un proveedor (según su categoría); sin proveedor no se puede comprar.
+const proveedores = await existentes('/proveedor');
+const categorias = [...new Set(productos.map((p) => p.categoria))];
+const proveedorDe = (p) => proveedores[categorias.indexOf(p.categoria) % proveedores.length];
+
 let np = 0, nc = 0;
-for (const p of productos) if (!cods.has(p.codigo)) { await llamar('/producto', 'POST', p, cookie); np++; }
+for (const p of productos) if (!cods.has(p.codigo)) {
+  const proveedor = proveedorDe(p);
+  await llamar('/producto', 'POST', { ...p, ...(proveedor ? { Proveedor: { id: proveedor.id } } : {}) }, cookie);
+  np++;
+}
 for (const c of clientes) if (!cis.has(c.Ci)) { await llamar('/cliente', 'POST', c, cookie); nc++; }
 console.log(`Listo: ${np} productos y ${nc} clientes nuevos (los ya existentes se omiten).`);

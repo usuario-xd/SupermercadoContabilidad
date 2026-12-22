@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { esAlmacenero, esCajero } from '../auth/roleAccess';
 import { useStore } from '../data/store';
 import type { Cliente, Cuenta, Producto, Proveedor, RegistroInventario } from '../data/types';
+import { nombreCompleto, reglasCliente, reglasCuenta, reglasProducto, reglasProveedor } from '../lib/duplicados';
 import { ahora, bs, coincide, fecha } from '../lib/format';
 
 const CATEGORIAS = ['Alimentos', 'Bebidas', 'Lácteos', 'Limpieza', 'Higiene', 'Snacks'];
@@ -26,6 +27,7 @@ const columnasProducto: Column<Producto>[] = [
   { titulo: 'Código', celda: (p) => p.codigo },
   { titulo: 'Producto', celda: (p) => p.nombre },
   { titulo: 'Categoría', celda: (p) => p.categoria },
+  { titulo: 'Proveedor', celda: (p) => p.proveedor || <span className="warn">Sin asignar</span> },
   { titulo: 'Fecha de ingreso', celda: (p) => fecha(p.fechaIngreso) },
   { titulo: 'Precio venta', num: true, celda: (p) => bs(p.precio) },
   { titulo: 'Stock', num: true, celda: (p) => <Badge tono={p.stock <= p.stockMinimo ? 'bad' : 'ok'}>{String(p.stock)}</Badge> },
@@ -51,17 +53,22 @@ export function Productos() {
     },
   };
   const categorias = [...new Set([...CATEGORIAS, ...s.productos.map((producto) => producto.categoria)])];
+  const proveedores = [{ valor: '', texto: 'Selecciona un proveedor' }, ...s.proveedores.map((p) => ({ valor: p.id, texto: nombreCompleto(p) }))];
   return <Crud<Producto> titulo="Productos" subtitulo="Gestión de productos del inventario" singular="producto"
     datos={s.productos} setDatos={s.setProductos} columnas={columnasProducto} buscarEn={(p) => `${p.codigo} ${p.nombre}`}
     permitirCrear={!cajero} permitirEditar={!cajero} permitirEliminar={!cajero && !esAlmacenero(usuario?.Rol)}
     filtro={{ label: 'Categoría', key: 'categoria', opciones: categorias }}
-    nuevo={{ codigo: '', nombre: '', categoria: CATEGORIAS[0], precio: 0, stock: 0, stockMinimo: 0, estado: 'Disponible', fechaVencimiento: '', fechaIngreso: ahora().slice(0, 10) }}
+    nuevo={{ codigo: '', nombre: '', categoria: CATEGORIAS[0], precio: 0, stock: 0, stockMinimo: 0, estado: 'Disponible', fechaVencimiento: '', fechaIngreso: ahora().slice(0, 10), proveedorId: 0, proveedor: '' }}
     campos={[{ key: 'codigo', label: 'Código' }, { key: 'nombre', label: 'Nombre' }, { key: 'categoria', label: 'Categoría', opciones: categorias },
+      { key: 'proveedorId', label: 'Proveedor', type: 'number', opciones: proveedores },
       { key: 'precio', label: 'Precio de venta (Bs)', type: 'number' },
       { key: 'stock', label: 'Stock actual', type: 'number' },
       { key: 'stockMinimo', label: 'Stock mínimo', type: 'number' }, { key: 'estado', label: 'Estado', opciones: ESTADOS_PRODUCTO },
       { key: 'fechaVencimiento', label: 'Fecha de vencimiento', type: 'date' },
-      { key: 'fechaIngreso', label: 'Fecha de ingreso', type: 'date' }]} persistencia={persistenciaProductos} />;
+      { key: 'fechaIngreso', label: 'Fecha de ingreso (automática)', type: 'date', soloLectura: true }]} persistencia={persistenciaProductos}
+    unicos={reglasProducto} describir={(p) => `${p.codigo} · ${p.nombre}`} recargar={backend.productos}
+    validar={(p) => p.fechaVencimiento && p.fechaVencimiento <= p.fechaIngreso
+      ? { fechaVencimiento: 'El vencimiento debe ser posterior a la fecha de ingreso.' } : {}} />;
 }
 
 export function Clientes() {
@@ -80,7 +87,8 @@ export function Clientes() {
     campos={[{ key: 'nombre', label: 'Nombre' }, { key: 'apellido', label: 'Apellido' }, { key: 'ci', label: 'Carnet (CI)' },
       { key: 'referencia', label: 'Teléfono de referencia' }, { key: 'correo', label: 'Correo', type: 'email', opcional: true },
       { key: 'credito', label: 'Límite de crédito (Bs)', type: 'number' },
-      { key: 'fechaNacimiento', label: 'Fecha de nacimiento', type: 'date' }]} persistencia={persistencia.cliente} />;
+      { key: 'fechaNacimiento', label: 'Fecha de nacimiento', type: 'date' }]} persistencia={persistencia.cliente}
+    unicos={reglasCliente} describir={nombreCompleto} recargar={backend.clientes} />;
 }
 
 export function Proveedores() {
@@ -104,6 +112,15 @@ export function Proveedores() {
       setActualizandoEstado(null);
     }
   };
+  const productosDe = (id: number) => s.productos.filter((p) => p.proveedorId === id);
+  const persistenciaProveedores = {
+    ...persistencia.proveedor,
+    eliminar: async (id: number) => {
+      const n = productosDe(id).length;
+      if (n) throw new Error(`No se puede eliminar: tiene ${n} producto(s) asignado(s). Asígnalos antes a otro proveedor.`);
+      await persistencia.proveedor.eliminar(id);
+    },
+  };
   return <>
     <Crud<Proveedor> titulo="Proveedores" subtitulo="Gestión de los proveedores" singular="proveedor"
     datos={s.proveedores} setDatos={s.setProveedores} buscarEn={(p) => `${p.nombre} ${p.apellido} ${p.nit}`}
@@ -114,12 +131,15 @@ export function Proveedores() {
     filtro={{ label: 'Estado', key: 'estado', opciones: ESTADOS }}
     columnas={[
       { titulo: 'NIT', celda: (p) => p.nit }, { titulo: 'Nombre', celda: (p) => `${p.nombre} ${p.apellido}`.trim() }, { titulo: 'Teléfono', celda: (p) => p.telefono },
-      { titulo: 'Correo', celda: (p) => p.correo }, { titulo: 'Estado', celda: (p) => <Badge>{p.estado}</Badge> },
+      { titulo: 'Correo', celda: (p) => p.correo },
+      { titulo: 'Productos que vende', celda: (p) => productosDe(p.id).map((x) => x.nombre).join(', ') || <span className="muted">Ninguno</span> },
+      { titulo: 'Estado', celda: (p) => <Badge>{p.estado}</Badge> },
     ]}
     nuevo={{ nit: '', nombre: '', apellido: '', telefono: '', correo: '', producto_que_provee: '', estado: 'Activo' }}
     campos={[{ key: 'nit', label: 'NIT' }, { key: 'nombre', label: 'Nombre' }, { key: 'apellido', label: 'Apellido' }, { key: 'telefono', label: 'Teléfono' },
       { key: 'correo', label: 'Correo', type: 'email', opcional: true }, { key: 'producto_que_provee', label: 'Producto que provee', opcional: true },
-      { key: 'estado', label: 'Estado', opciones: ESTADOS }]} persistencia={persistencia.proveedor} />
+      { key: 'estado', label: 'Estado', opciones: ESTADOS }]} persistencia={persistenciaProveedores}
+    unicos={reglasProveedor} describir={nombreCompleto} recargar={backend.proveedores} />
     {errorEstado && <p className="bad" role="alert">{errorEstado}</p>}
   </>;
 }
@@ -135,7 +155,8 @@ export function PlanCuentas() {
       { titulo: 'Nivel', num: true, celda: (c) => c.codigo.split('.').length },
     ]}
     nuevo={{ codigo: '', nombre: '' }}
-    campos={[{ key: 'codigo', label: 'Código' }, { key: 'nombre', label: 'Nombre' }]} persistencia={persistencia.cuenta} />;
+    campos={[{ key: 'codigo', label: 'Código' }, { key: 'nombre', label: 'Nombre' }]} persistencia={persistencia.cuenta}
+    unicos={reglasCuenta} describir={(c) => c.nombre} recargar={backend.cuentas} />;
 }
 
 export function Inventario() {

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { TriangleAlert, X } from 'lucide-react';
 
 export function PageHeader({ titulo, subtitulo, children }: { titulo: string; subtitulo: string; children?: ReactNode }) {
   return (
@@ -23,8 +23,19 @@ export function Stat({ label, valor, nota, tono = '' }: { label: string; valor: 
 const TONOS: Record<string, string> = { Completado: 'ok', Activo: 'ok', Pagado: 'ok', Pendiente: 'warn', Vencido: 'bad', Anulado: 'bad', Inactivo: 'bad' };
 export const Badge = ({ children, tono }: { children: string; tono?: string }) => <span className={`badge ${tono ?? TONOS[children] ?? 'info'}`}>{children}</span>;
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="field"><span>{label}</span>{children}</label>;
+export function Field({ label, aviso, children }: { label: string; aviso?: string; children: ReactNode }) {
+  return <label className={aviso ? 'field invalid' : 'field'}><span>{label}</span>{children}{aviso && <small className="bad" role="alert">{aviso}</small>}</label>;
+}
+
+/** Advierte de registros ya guardados que comparten datos que deberían ser únicos. */
+export function AvisoRepetidos({ repetidos }: { repetidos: string[] }) {
+  if (!repetidos.length) return null;
+  return (
+    <details className="card notice no-print">
+      <summary><TriangleAlert size={16} /> Hay datos repetidos en registros ya guardados ({repetidos.length}). Ver cuáles</summary>
+      <ul>{repetidos.map((r) => <li key={r}>{r}</li>)}</ul>
+    </details>
+  );
 }
 
 export interface Column<T> { titulo: string; celda: (fila: T) => ReactNode; num?: boolean }

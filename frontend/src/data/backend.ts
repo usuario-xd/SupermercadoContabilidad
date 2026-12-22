@@ -1,8 +1,11 @@
 import { api } from '../lib/api';
+import { ahora } from '../lib/format';
 import type { Asiento, Cliente, Cuenta, Operacion, Producto, Proveedor, RegistroInventario } from './types';
 
 type Decimal = number | string;
-type BackendProducto = Omit<Producto, 'precio' | 'costo'> & { precio: Decimal; costo: Decimal };
+type BackendProducto = Omit<Producto, 'precio' | 'costo' | 'proveedorId' | 'proveedor'> & {
+  precio: Decimal; costo: Decimal; Proveedor?: { id: number; nombre: string; apellido: string } | null;
+};
 type BackendCliente = {
   id: number;
   Nombre: string;
@@ -66,7 +69,11 @@ type BackendInventario = {
 };
 
 const numero = (value: Decimal) => Number(value);
-const fechaIso = (value: string) => new Date(value).toISOString();
+// El backend responde en UTC; se pasa a la hora local para no mostrar otra hora (ni otro día).
+const fechaLocal = (value: string) => {
+  const d = new Date(value);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
 const textoEstado = (value: string): Operacion['estado'] => {
   if (value === 'Completado' || value === 'Anulado') return value;
   throw new Error(`Estado de operación no compatible: ${value}`);
@@ -77,8 +84,10 @@ const tipoPago = (value: string): Operacion['tipo'] => {
 };
 
 export const desdeBackend = {
-  producto: (item: BackendProducto): Producto => ({
+  producto: ({ Proveedor, ...item }: BackendProducto): Producto => ({
     ...item,
+    proveedorId: Proveedor?.id ?? 0,
+    proveedor: Proveedor ? `${Proveedor.nombre} ${Proveedor.apellido}`.trim() : '',
     precio: numero(item.precio),
     costo: numero(item.costo),
     fechaIngreso: item.fechaIngreso.slice(0, 10),
@@ -119,7 +128,7 @@ export const desdeBackend = {
   }),
   operacion: (item: BackendOperacion, clase: 'venta' | 'compra'): Operacion => ({
     id: item.id,
-    fecha: fechaIso(item.Fecha),
+    fecha: fechaLocal(item.Fecha),
     tercero: clase === 'venta'
       ? `${item.Cliente?.Nombre ?? ''} ${item.Cliente?.Apellido ?? ''}`.trim()
       : `${item.Proveedor?.nombre ?? ''} ${item.Proveedor?.apellido ?? ''}`.trim(),
@@ -166,7 +175,7 @@ function operacionDto(
   proveedores: Proveedor[],
 ) {
   return {
-    Fecha: item.fecha,
+    Fecha: new Date(item.fecha).toISOString(),
     Subtotal: (item.total + item.descuento).toFixed(2),
     Descuento: item.descuento.toFixed(2),
     Total: item.total.toFixed(2),
@@ -254,7 +263,7 @@ export const backend = {
 export const persistencia = {
   producto: {
     crear: async (item: Omit<Producto, 'id'>) =>
-      desdeBackend.producto(await api.post<BackendProducto>('/producto', productoDto(item))),
+      desdeBackend.producto(await api.post<BackendProducto>('/producto', { ...productoDto(item), fechaIngreso: ahora().slice(0, 10) })),
     actualizar: async (item: Producto) =>
       desdeBackend.producto(await api.patch<BackendProducto>(`/producto/${item.id}`, productoDto(item))),
     eliminar: (id: number) => api.delete(`/producto/${id}`),
@@ -294,7 +303,8 @@ export function productoDto(item: Omit<Producto, 'id'>) {
     stockMinimo: item.stockMinimo,
     estado: item.estado,
     fechaVencimiento: item.fechaVencimiento,
-    fechaIngreso: item.fechaIngreso,
+    // fechaIngreso no se envía aquí: se fija al registrar el producto y no se modifica después.
+    ...(item.proveedorId ? { Proveedor: { id: item.proveedorId } } : {}),
   };
 }
 

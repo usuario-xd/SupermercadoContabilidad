@@ -1,9 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { coincide } from '../lib/format';
-import { Field, IconButton, Modal, PageHeader, Table, type Column } from './ui';
+import { buscarRepetidos, repetidosGuardados, type Avisos, type Regla } from '../lib/duplicados';
+import { AvisoRepetidos, Field, IconButton, Modal, PageHeader, Table, type Column } from './ui';
 
-export interface Campo<T> { key: keyof T & string; label: string; type?: 'text' | 'number' | 'email' | 'date'; opciones?: string[]; opcional?: boolean }
+export interface Campo<T> { key: keyof T & string; label: string; type?: 'text' | 'number' | 'email' | 'date'; opciones?: (string | { valor: number | string; texto: string })[]; opcional?: boolean; soloLectura?: boolean }
 
 interface Props<T> {
   titulo: string; subtitulo: string; singular: string;
@@ -16,6 +17,13 @@ interface Props<T> {
   permitirEditar?: boolean;
   permitirEliminar?: boolean;
   accionesExtra?: (fila: T) => ReactNode;
+  /** Datos que no pueden repetirse entre registros. */
+  unicos?: Regla<T>[];
+  describir?: (f: T) => string;
+  /** Otras validaciones: devuelve la advertencia de cada campo con problemas. */
+  validar?: (f: T) => Avisos<T>;
+  /** Trae los datos actuales del servidor para comprobar repetidos justo antes de guardar. */
+  recargar?: () => Promise<T[]>;
   persistencia?: {
     crear: (valor: Omit<T, 'id'>) => Promise<T>;
     actualizar: (valor: T) => Promise<T>;
@@ -23,21 +31,31 @@ interface Props<T> {
   };
 }
 
-export function Crud<T extends { id: number }>({ titulo, subtitulo, singular, datos, setDatos, columnas, campos, nuevo, buscarEn, filtro, permitirVer = true, permitirCrear = true, permitirEditar = true, permitirEliminar = true, accionesExtra, persistencia }: Props<T>) {
+export function Crud<T extends { id: number }>({ titulo, subtitulo, singular, datos, setDatos, columnas, campos, nuevo, buscarEn, filtro, permitirVer = true, permitirCrear = true, permitirEditar = true, permitirEliminar = true, accionesExtra, unicos = [], describir = buscarEn, validar, recargar, persistencia }: Props<T>) {
   const [q, setQ] = useState('');
   const [opcion, setOpcion] = useState('');
   const [form, setForm] = useState<{ modo: 'ver' | 'editar' | 'borrar'; valor: T } | null>(null);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const filas = datos.filter((d) => coincide(buscarEn(d), q) && (!opcion || String(d[filtro!.key]) === opcion));
+  const revisar = (v: T, existentes: T[]): Avisos<T> => ({ ...validar?.(v), ...buscarRepetidos(v, existentes, unicos, describir) });
+  const avisos: Avisos<T> = form?.modo === 'editar' ? revisar(form.valor, datos) : {};
+  const hayAvisos = Object.keys(avisos).length > 0;
   const cerrar = () => { setForm(null); setError(''); };
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
     const v = form!.valor;
+    if (hayAvisos) return;
     setGuardando(true);
     setError('');
     try {
+      let actuales = datos;
+      if (recargar) {
+        actuales = await recargar();
+        setDatos(actuales);
+        if (Object.keys(revisar(v, actuales)).length) return; // la advertencia aparece en el campo
+      }
       let guardado: T;
       if (persistencia) {
         if (v.id) {
@@ -49,9 +67,9 @@ export function Crud<T extends { id: number }>({ titulo, subtitulo, singular, da
       } else {
         guardado = v.id
           ? v
-          : { ...v, id: Math.max(0, ...datos.map((d) => d.id)) + 1 };
+          : { ...v, id: Math.max(0, ...actuales.map((d) => d.id)) + 1 };
       }
-      setDatos(v.id ? datos.map((d) => (d.id === v.id ? guardado : d)) : [guardado, ...datos]);
+      setDatos(v.id ? actuales.map((d) => (d.id === v.id ? guardado : d)) : [guardado, ...actuales]);
       cerrar();
     } catch (e) {
       setError(e instanceof Error ? e.message : `No se pudo guardar ${singular}.`);
@@ -95,6 +113,7 @@ export function Crud<T extends { id: number }>({ titulo, subtitulo, singular, da
       <PageHeader titulo={titulo} subtitulo={subtitulo}>
         {permitirCrear && <button className="btn primary" onClick={() => setForm({ modo: 'editar', valor: { ...nuevo, id: 0 } as T })}><Plus size={16} /> Agregar {singular}</button>}
       </PageHeader>
+      <AvisoRepetidos repetidos={repetidosGuardados(datos, unicos, describir)} />
       <div className="card filters">
         <Field label="Buscar"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Buscar ${singular}…`} /></Field>
         {filtro && (
@@ -125,20 +144,22 @@ export function Crud<T extends { id: number }>({ titulo, subtitulo, singular, da
             <div className="form-grid">
               {campos.map((c) => {
                 const set = (v: string) => setForm({ ...form, valor: { ...form.valor, [c.key]: c.type === 'number' ? Number(v) : v } });
-                const comun = { value: String(form.valor[c.key] ?? ''), disabled: form.modo === 'ver', required: !c.opcional };
+                const actual = form.valor[c.key];
+                const comun = { value: c.opciones && !actual ? '' : String(actual ?? ''), disabled: form.modo === 'ver', required: !c.opcional };
                 return (
-                  <Field key={c.key} label={c.label}>
+                  <Field key={c.key} label={c.label} aviso={avisos[c.key]}>
                     {c.opciones
-                      ? <select {...comun} onChange={(e) => set(e.target.value)}>{c.opciones.map((o) => <option key={o}>{o}</option>)}</select>
-                      : <input {...comun} type={c.type ?? 'text'} min={c.type === 'number' ? 0 : undefined} step={c.type === 'number' ? 'any' : undefined} onChange={(e) => set(e.target.value)} />}
+                      ? <select {...comun} onChange={(e) => set(e.target.value)}>{c.opciones.map((o) => typeof o === 'string' ? <option key={o}>{o}</option> : <option key={o.valor} value={o.valor}>{o.texto}</option>)}</select>
+                      : <input {...comun} readOnly={c.soloLectura} type={c.type ?? 'text'} min={c.type === 'number' ? 0 : undefined} step={c.type === 'number' ? 'any' : undefined} onChange={(e) => set(e.target.value)} />}
                   </Field>
                 );
               })}
             </div>
             {error && <p className="bad" role="alert">{error}</p>}
+            {hayAvisos && <p className="bad">Corrige los campos marcados para poder guardar.</p>}
             <div className="row end">
               <button type="button" className="btn" onClick={cerrar}>{form.modo === 'ver' ? 'Cerrar' : 'Cancelar'}</button>
-              {form.modo === 'editar' && <button className="btn primary" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>}
+              {form.modo === 'editar' && <button className="btn primary" disabled={guardando || hayAvisos}>{guardando ? 'Guardando…' : 'Guardar'}</button>}
             </div>
           </form>
         </Modal>

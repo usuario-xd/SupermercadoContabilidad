@@ -10,6 +10,15 @@ export class ApiError extends Error {
   }
 }
 
+/** NestJS responde los errores como JSON; aquí se extrae solo el mensaje legible. */
+function mensajeDeError(body: string): string {
+  try {
+    const { message } = JSON.parse(body) as { message?: string | string[] };
+    if (message) return Array.isArray(message) ? message.join(' ') : message;
+  } catch { /* la respuesta no era JSON */ }
+  return body;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
@@ -23,7 +32,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const body = await response.text();
     throw new ApiError(
-      body || `La solicitud a ${path} falló (${response.status}).`,
+      mensajeDeError(body) || `La solicitud a ${path} falló (${response.status}).`,
       response.status,
     );
   }

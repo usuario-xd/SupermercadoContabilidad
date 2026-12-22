@@ -5,12 +5,13 @@ import { Badge, Field, IconButton, Modal, PageHeader, Table } from '../component
 import { useAuth } from '../auth/AuthContext';
 import { esAlmacenero, esCajero } from '../auth/roleAccess';
 import { useStore } from '../data/store';
-import { persistencia } from '../data/backend';
+import { backend, persistencia } from '../data/backend';
 import type { Cliente, Item, Operacion } from '../data/types';
+import { buscarRepetidos, nombreCompleto, reglasCliente } from '../lib/duplicados';
 import { ahora, bs, coincide, enRango, fecha, fechaHora, num } from '../lib/format';
 
 type Clase = 'venta' | 'compra';
-const TIPOS = ['Contado', 'QR', 'Crédito'] as const;
+const TIPOS: Record<Clase, Operacion['tipo'][]> = { venta: ['Contado', 'Crédito'], compra: ['Contado', 'QR', 'Crédito'] };
 const txt = (c: Clase) => c === 'venta'
   ? { titulo: 'Ventas', nueva: 'Nueva venta', tercero: 'Cliente', sub: 'Registra las ventas y realiza búsquedas' }
   : { titulo: 'Compras', nueva: 'Nueva compra', tercero: 'Proveedor', sub: 'Registra las compras a proveedores y realiza búsquedas' };
@@ -27,6 +28,8 @@ export function ListaOperaciones({ clase }: { clase: Clase }) {
   const [anulando, setAnulando] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
+  // Las ventas antiguas con QR se siguen pudiendo filtrar, pero ya no se registran nuevas.
+  const tipos = [...new Set([...TIPOS[clase], ...(clase === 'venta' ? s.ventas : s.compras).map((o) => o.tipo)])];
   const filas = s.enSucursal(clase === 'venta' ? s.ventas : s.compras)
     .filter((o) => coincide(o.tercero, q) && enRango(o.fecha, desde, hasta) && (!tipo || o.tipo === tipo))
     .sort((a, b) => b.fecha.localeCompare(a.fecha));
@@ -40,7 +43,7 @@ export function ListaOperaciones({ clase }: { clase: Clase }) {
         <Field label={t.tercero}><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Buscar por ${t.tercero.toLowerCase()}…`} /></Field>
         <Field label="Desde"><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></Field>
         <Field label="Hasta"><input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></Field>
-        <Field label="Tipo"><select value={tipo} onChange={(e) => setTipo(e.target.value)}><option value="">Todos</option>{TIPOS.map((x) => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="Tipo"><select value={tipo} onChange={(e) => setTipo(e.target.value)}><option value="">Todos</option>{tipos.map((x) => <option key={x}>{x}</option>)}</select></Field>
         <button className="btn" onClick={() => { setQ(''); setDesde(''); setHasta(''); setTipo(''); }}>Limpiar</button>
       </div>
       <div className="card">
@@ -100,7 +103,6 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
       : s.sucursal,
   );
   const [tipo, setTipo] = useState<Operacion['tipo']>('Contado');
-  const [momento, setMomento] = useState(ahora);
   const [q, setQ] = useState('');
   const [items, setItems] = useState<Item[]>([]);
   const [descuento, setDescuento] = useState(0);
@@ -112,13 +114,18 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
   const [nuevoCliente, setNuevoCliente] = useState<Omit<Cliente, 'id'> | null>(null);
   const [errorCliente, setErrorCliente] = useState('');
   const [guardandoCliente, setGuardandoCliente] = useState(false);
+  const avisosDe = (c: Omit<Cliente, 'id'>, existentes: Cliente[]) => buscarRepetidos({ ...c, id: 0 }, existentes, reglasCliente, nombreCompleto);
+  const avisosCliente = nuevoCliente ? avisosDe(nuevoCliente, s.clientes) : {};
   const guardarCliente = async () => {
     if (!nuevoCliente) return;
     setGuardandoCliente(true);
     setErrorCliente('');
     try {
+      const actuales = await backend.clientes();
+      s.setClientes(actuales);
+      if (Object.keys(avisosDe(nuevoCliente, actuales)).length) return; // la advertencia aparece en el campo
       const creado = await persistencia.cliente.crear(nuevoCliente);
-      s.setClientes([...s.clientes, creado]);
+      s.setClientes([...actuales, creado]);
       setTercero(`${creado.nombre} ${creado.apellido}`);
       setNuevoCliente(null);
     } catch (e) {
@@ -127,20 +134,24 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
       setGuardandoCliente(false);
     }
   };
-  const clienteValido = !!nuevoCliente && !!nuevoCliente.nombre.trim() && !!nuevoCliente.apellido.trim() && !!nuevoCliente.ci.trim() && /^\d+$/.test(nuevoCliente.referencia.trim());
+  const clienteValido = !!nuevoCliente && !Object.keys(avisosCliente).length && !!nuevoCliente.nombre.trim() && !!nuevoCliente.apellido.trim() && !!nuevoCliente.ci.trim() && /^\d+$/.test(nuevoCliente.referencia.trim());
   useEffect(() => {
     if (!sucursal && s.sucursales.length) setSucursal(s.sucursales[0]);
   }, [s.sucursales, sucursal]);
 
   const terceros = esVenta ? s.clientes.map((c) => `${c.nombre} ${c.apellido}`) : s.proveedores.map((p) => `${p.nombre} ${p.apellido}`.trim());
-  const encontrados = s.productos.filter((p) => p.estado === 'Disponible' && coincide(`${p.codigo} ${p.nombre}`, q));
+  const proveedor = esVenta ? undefined : s.proveedores.find((p) => nombreCompleto(p).toLowerCase() === tercero.trim().toLowerCase());
+  /** En una compra solo valen los productos asignados al proveedor elegido. */
+  const loVende = (id: number) => esVenta || (!!proveedor && s.productos.find((p) => p.id === id)?.proveedorId === proveedor.id);
+  const ajenos = proveedor ? items.filter((i) => !loVende(i.productoId)) : [];
+  const encontrados = s.productos.filter((p) => p.estado === 'Disponible' && loVende(p.id) && coincide(`${p.codigo} ${p.nombre}`, q));
   const stock = (id: number) => s.productos.find((p) => p.id === id)?.stock ?? 0;
   const maximo = (id: number) => (esVenta ? stock(id) : 1_000_000);
 
   const cambiar = (id: number, cambios: Partial<Item>) => setItems((l) => l.map((i) => (i.productoId === id ? { ...i, ...cambios } : i)));
   const agregar = (id: number) => {
     const p = s.productos.find((x) => x.id === id)!;
-    if (maximo(id) < 1) return;
+    if (maximo(id) < 1 || !loVende(id)) return;
     setItems((l) => l.some((i) => i.productoId === id)
       ? l.map((i) => (i.productoId === id ? { ...i, cantidad: Math.min(maximo(id), i.cantidad + 1) } : i))
       : [...l, { productoId: id, codigo: p.codigo, nombre: p.nombre, cantidad: 1, precio: p.precio }]);
@@ -152,6 +163,8 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
   const total = redondear(subtotal - rebaja);
   const pago = tipo === 'Contado' && esVenta ? Number(recibido || 0) : tipo === 'Crédito' ? Number(recibido || 0) : total;
   const falta = !tercero.trim() ? `Elige ${esVenta ? 'un cliente' : 'un proveedor'}.`
+    : !esVenta && !proveedor ? 'Elige un proveedor registrado.'
+    : ajenos.length ? `${nombreCompleto(proveedor!)} no vende: ${ajenos.map((i) => i.nombre).join(', ')}. Quita esos productos.`
     : !items.length ? 'Agrega al menos un producto.'
     : items.some((i) => i.cantidad < 1 || i.precio <= 0) ? 'Revisa cantidades y precios.'
     : esVenta && tipo === 'Contado' && pago < total ? 'El pago recibido no cubre el total.'
@@ -162,7 +175,7 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
     setError('');
     try {
       const id = await s.registrar(clase, {
-        fecha: momento, tercero: tercero.trim(), sucursal, tipo, items, descuento: rebaja, total,
+        fecha: ahora(), tercero: tercero.trim(), sucursal, tipo, items, descuento: rebaja, total,
         pagado: tipo === 'Crédito' ? pago : total, recibido: pago, estado: 'Completado', observaciones, vendedor: usuario?.nombre ?? 'Usuario',
       });
       ir(`/${clase}s/${id}`);
@@ -182,20 +195,23 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
           <datalist id="terceros">{terceros.map((x) => <option key={x} value={x} />)}</datalist>
         </Field>
         {esVenta && <button type="button" className="btn" onClick={() => { setErrorCliente(''); setNuevoCliente({ ...clienteVacio }); }}><UserPlus size={16} /> Nuevo cliente</button>}
-        <Field label="Tipo"><select value={tipo} onChange={(e) => { setTipo(e.target.value as Operacion['tipo']); setRecibido(''); }}>{TIPOS.map((x) => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="Tipo"><select value={tipo} onChange={(e) => { setTipo(e.target.value as Operacion['tipo']); setRecibido(''); }}>{TIPOS[clase].map((x) => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Sucursal">
           {sucursalFija
             ? <input value={sucursal || 'Sin sucursal asignada'} readOnly />
             : <select value={sucursal} onChange={(e) => setSucursal(e.target.value)}>{s.sucursales.map((x) => <option key={x}>{x}</option>)}</select>}
         </Field>
-        <Field label="Fecha"><input type="datetime-local" value={momento} onChange={(e) => setMomento(e.target.value)} /></Field>
+        <Field label="Fecha (automática)"><input value={fechaHora(ahora())} readOnly /></Field>
       </div>
       <div className="two">
         <div className="card">
           <h2>Productos</h2>
           <input style={{ width: '100%' }} value={q} autoFocus onChange={(e) => setQ(e.target.value)} placeholder="Nombre o código (Enter agrega el primero)"
             onKeyDown={(e) => { if (e.key === 'Enter' && encontrados[0]) { agregar(encontrados[0].id); setQ(''); } }} />
-          <Table filas={encontrados} porPagina={6} columnas={[
+          <Table filas={encontrados} porPagina={6} vacio={esVenta ? undefined
+            : !proveedor ? 'Elige primero un proveedor para ver los productos que vende.'
+            : q ? 'Este proveedor no vende ningún producto con ese nombre o código.'
+            : 'Este proveedor no tiene productos disponibles. Asígnalos en Productos.'} columnas={[
             { titulo: 'Código', celda: (p) => p.codigo },
             { titulo: 'Producto', celda: (p) => p.nombre },
             { titulo: 'Precio', num: true, celda: (p) => bs(p.precio) },
@@ -211,7 +227,7 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
               <tbody>
                 {items.map((i) => (
                   <tr key={i.productoId}>
-                    <td>{i.nombre}</td>
+                    <td>{i.nombre}{ajenos.includes(i) && <div><small className="bad">No lo vende este proveedor</small></div>}</td>
                     <td><span className="qty">
                       <button className="btn small" aria-label="Menos" disabled={i.cantidad <= 1} onClick={() => cambiar(i.productoId, { cantidad: i.cantidad - 1 })}>−</button>
                       <input aria-label={`Cantidad de ${i.nombre}`} inputMode="numeric" value={i.cantidad} onChange={(e) => cambiar(i.productoId, { cantidad: Math.min(maximo(i.productoId), Math.max(0, parseInt(e.target.value) || 0)) })} />
@@ -242,7 +258,7 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
           <Field label="Observaciones (opcional)"><textarea rows={2} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} /></Field>
           {error && <p className="bad" role="alert">{error}</p>}
           <div className="row end">
-            {falta && <span className="muted">{falta}</span>}
+            {falta && <span className={ajenos.length ? 'bad' : 'muted'}>{falta}</span>}
             <button className="btn" onClick={() => ir(`/${clase}s`)}>Cancelar</button>
             <button className="btn success" disabled={!!falta || guardando} onClick={() => void confirmar()}>{guardando ? 'Guardando…' : `Confirmar ${clase}`}</button>
           </div>
@@ -253,10 +269,10 @@ export function NuevaOperacion({ clase }: { clase: Clase }) {
           <form onSubmit={(e) => { e.preventDefault(); if (clienteValido) void guardarCliente(); }}>
             <div className="form-grid">
               <Field label="Nombre"><input autoFocus value={nuevoCliente.nombre} onChange={(e) => setNuevoCliente({ ...nuevoCliente, nombre: e.target.value })} required /></Field>
-              <Field label="Apellido"><input value={nuevoCliente.apellido} onChange={(e) => setNuevoCliente({ ...nuevoCliente, apellido: e.target.value })} required /></Field>
-              <Field label="Carnet (CI)"><input value={nuevoCliente.ci} onChange={(e) => setNuevoCliente({ ...nuevoCliente, ci: e.target.value })} required /></Field>
-              <Field label="Teléfono"><input type="tel" inputMode="numeric" value={nuevoCliente.referencia} onChange={(e) => setNuevoCliente({ ...nuevoCliente, referencia: e.target.value })} required /></Field>
-              <Field label="Correo (opcional)"><input type="email" value={nuevoCliente.correo} onChange={(e) => setNuevoCliente({ ...nuevoCliente, correo: e.target.value })} /></Field>
+              <Field label="Apellido" aviso={avisosCliente.apellido}><input value={nuevoCliente.apellido} onChange={(e) => setNuevoCliente({ ...nuevoCliente, apellido: e.target.value })} required /></Field>
+              <Field label="Carnet (CI)" aviso={avisosCliente.ci}><input value={nuevoCliente.ci} onChange={(e) => setNuevoCliente({ ...nuevoCliente, ci: e.target.value })} required /></Field>
+              <Field label="Teléfono" aviso={avisosCliente.referencia}><input type="tel" inputMode="numeric" value={nuevoCliente.referencia} onChange={(e) => setNuevoCliente({ ...nuevoCliente, referencia: e.target.value })} required /></Field>
+              <Field label="Correo (opcional)" aviso={avisosCliente.correo}><input type="email" value={nuevoCliente.correo} onChange={(e) => setNuevoCliente({ ...nuevoCliente, correo: e.target.value })} /></Field>
               <Field label="Límite de crédito (Bs)"><input type="number" min={0} value={nuevoCliente.credito} onChange={(e) => setNuevoCliente({ ...nuevoCliente, credito: Number(e.target.value) })} /></Field>
             </div>
             {errorCliente && <p className="bad" role="alert">{errorCliente}</p>}

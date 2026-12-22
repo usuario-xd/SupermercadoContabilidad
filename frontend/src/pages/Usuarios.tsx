@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Pencil, RotateCw, Trash2, UserPlus } from 'lucide-react';
-import { Badge, Field, IconButton, Modal, PageHeader, Stat, Table, type Column } from '../components/ui';
+import { AvisoRepetidos, Badge, Field, IconButton, Modal, PageHeader, Stat, Table, type Column } from '../components/ui';
+import { buscarRepetidos, repetidosGuardados, reglasUsuario, type DatosUsuario } from '../lib/duplicados';
 import { coincide } from '../lib/format';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../lib/api';
@@ -71,12 +72,25 @@ export function Usuarios() {
   const filas = usuarios.filter((u) => coincide(`${u.nombre} ${u.Ci} ${u.email} ${u.Rol}`, q) && (!rolFiltro || u.Rol === rolFiltro));
   const roles = [...new Set([...ROLES, ...usuarios.map((u) => u.Rol)])];
 
+  const avisosDe = (u: Omit<DatosUsuario, 'id'> & { id?: number }, existentes: Usuario[]) =>
+    buscarRepetidos<DatosUsuario>({ ...u, id: u.id ?? 0 }, existentes, reglasUsuario, (x) => x.nombre);
+  const avisosNuevo = avisosDe(formulario, usuarios);
+  const avisosEdicion = edicion ? avisosDe(edicion, usuarios) : {};
+  const hay = (avisos: object) => Object.keys(avisos).length > 0;
+  /** Vuelve a consultar el servidor justo antes de guardar, por si otra persona registró el mismo dato. */
+  const sigueRepetido = async (u: Omit<DatosUsuario, 'id'> & { id?: number }) => {
+    const actuales = await api.get<Usuario[]>('/usuarios');
+    setUsuarios(actuales);
+    return hay(avisosDe(u, actuales));
+  };
+
   const guardarEdicion = async (evento: FormEvent) => {
     evento.preventDefault();
-    if (!edicion) return;
+    if (!edicion || hay(avisosEdicion)) return;
     setOcupado(true);
     setErrorModal('');
     try {
+      if (await sigueRepetido(edicion)) return;
       const { id, Contraseña, idSucursal, ...resto } = edicion;
       await api.patch(`/usuarios/${id}`, { ...resto, ...(idSucursal !== '' ? { idSucursal: Number(idSucursal) } : {}), ...(Contraseña ? { Contraseña } : {}) });
       setEdicion(null);
@@ -142,10 +156,12 @@ export function Usuarios() {
 
   const crearUsuario = async (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
+    if (hay(avisosNuevo)) return;
     setGuardando(true);
     setError('');
     setMensaje('');
     try {
+      if (await sigueRepetido(formulario)) return;
       const creado = await api.post<Usuario>('/usuarios', {
         ...formulario,
         idSucursal: Number(formulario.idSucursal),
@@ -167,6 +183,7 @@ export function Usuarios() {
   return (
     <>
       <PageHeader titulo="Usuarios" subtitulo="Crea y administra las cuentas del personal del supermercado" />
+      <AvisoRepetidos repetidos={repetidosGuardados<DatosUsuario>(usuarios, reglasUsuario, (u) => u.nombre)} />
       <div className="stats">
         <Stat label="Usuarios" valor={usuarios.length} />
         {ROLES.slice(1).map((r) => <Stat key={r} label={`${r}s`} valor={usuarios.filter((u) => u.Rol.toLowerCase() === r.toLowerCase()).length} />)}
@@ -175,16 +192,16 @@ export function Usuarios() {
         <h2>Crear usuario</h2>
         <form onSubmit={crearUsuario}>
           <div className="form-grid">
-            <Field label="Nombre">
+            <Field label="Nombre" aviso={avisosNuevo.nombre}>
               <input value={formulario.nombre} onChange={(e) => cambiarCampo('nombre', e.target.value)} required autoComplete="name" />
             </Field>
-            <Field label="Carnet de identidad (CI)">
+            <Field label="Carnet de identidad (CI)" aviso={avisosNuevo.Ci}>
               <input value={formulario.Ci} onChange={(e) => cambiarCampo('Ci', e.target.value)} required />
             </Field>
-            <Field label="Celular">
+            <Field label="Celular" aviso={avisosNuevo.Celular}>
               <input type="tel" value={formulario.Celular} onChange={(e) => cambiarCampo('Celular', e.target.value)} required autoComplete="tel" />
             </Field>
-            <Field label="Correo electrónico">
+            <Field label="Correo electrónico" aviso={avisosNuevo.email}>
               <input type="email" value={formulario.email} onChange={(e) => cambiarCampo('email', e.target.value)} required autoComplete="email" />
             </Field>
             <Field label="Rol">
@@ -215,7 +232,7 @@ export function Usuarios() {
           {error && <p className="bad" role="alert">{error}</p>}
           {mensaje && <p className="ok" role="status">{mensaje}</p>}
           <div className="row end">
-            <button type="submit" className="btn primary" disabled={guardando}>
+            <button type="submit" className="btn primary" disabled={guardando || hay(avisosNuevo)}>
               <UserPlus size={16} /> {guardando ? 'Creando…' : 'Crear usuario'}
             </button>
           </div>
@@ -242,10 +259,10 @@ export function Usuarios() {
         <Modal titulo="Editar usuario" onClose={() => setEdicion(null)}>
           <form onSubmit={guardarEdicion}>
             <div className="form-grid">
-              <Field label="Nombre"><input value={edicion.nombre} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} required /></Field>
-              <Field label="CI"><input value={edicion.Ci} onChange={(e) => setEdicion({ ...edicion, Ci: e.target.value })} required /></Field>
-              <Field label="Celular"><input type="tel" value={edicion.Celular} onChange={(e) => setEdicion({ ...edicion, Celular: e.target.value })} required /></Field>
-              <Field label="Correo"><input type="email" value={edicion.email} onChange={(e) => setEdicion({ ...edicion, email: e.target.value })} required /></Field>
+              <Field label="Nombre" aviso={avisosEdicion.nombre}><input value={edicion.nombre} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} required /></Field>
+              <Field label="CI" aviso={avisosEdicion.Ci}><input value={edicion.Ci} onChange={(e) => setEdicion({ ...edicion, Ci: e.target.value })} required /></Field>
+              <Field label="Celular" aviso={avisosEdicion.Celular}><input type="tel" value={edicion.Celular} onChange={(e) => setEdicion({ ...edicion, Celular: e.target.value })} required /></Field>
+              <Field label="Correo" aviso={avisosEdicion.email}><input type="email" value={edicion.email} onChange={(e) => setEdicion({ ...edicion, email: e.target.value })} required /></Field>
               <Field label="Rol"><select value={edicion.Rol} onChange={(e) => setEdicion({ ...edicion, Rol: e.target.value })} required>{roles.map((r) => <option key={r}>{r}</option>)}</select></Field>
               <Field label="Sucursal"><select value={edicion.idSucursal} onChange={(e) => setEdicion({ ...edicion, idSucursal: e.target.value ? Number(e.target.value) : '' })} required>
                 <option value="">Selecciona una sucursal</option>
@@ -256,7 +273,7 @@ export function Usuarios() {
             {errorModal && <p className="bad" role="alert">{errorModal}</p>}
             <div className="row end">
               <button type="button" className="btn" onClick={() => setEdicion(null)}>Cancelar</button>
-              <button type="submit" className="btn primary" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar cambios'}</button>
+              <button type="submit" className="btn primary" disabled={ocupado || hay(avisosEdicion)}>{ocupado ? 'Guardando…' : 'Guardar cambios'}</button>
             </div>
           </form>
         </Modal>
