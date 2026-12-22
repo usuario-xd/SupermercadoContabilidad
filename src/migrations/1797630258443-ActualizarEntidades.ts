@@ -4,6 +4,9 @@ export class ActualizarEntidades1797630258443 implements MigrationInterface {
     name = 'ActualizarEntidades1797630258443'
 
     public async up(queryRunner: QueryRunner): Promise<void> {
+        // Las tablas ya existen si la base se creó con la migración 1797663826624 (versión que no se subió a Git).
+        if (await queryRunner.hasTable('provedoor')) return;
+
         await queryRunner.query(`CREATE TABLE \`provedoor\` (\`id\` int NOT NULL AUTO_INCREMENT, \`nombre\` varchar(255) NOT NULL, \`apellido\` varchar(255) NOT NULL, \`telefono\` varchar(255) NOT NULL, \`Correo\` varchar(255) NOT NULL, \`Nit\` varchar(255) NOT NULL, \`Producto_que_provee\` varchar(255) NOT NULL, \`estado\` varchar(255) NOT NULL DEFAULT 'Activo', PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
         await queryRunner.query(`CREATE TABLE \`productos\` (\`id\` int NOT NULL AUTO_INCREMENT, \`codigo\` varchar(255) NOT NULL, \`nombre\` varchar(255) NOT NULL, \`categoria\` varchar(255) NOT NULL, \`precio\` decimal(10,2) NOT NULL DEFAULT '0.00', \`estado\` varchar(255) NOT NULL DEFAULT 'Disponible', \`fechaVencimiento\` date NOT NULL, \`fechaIngreso\` timestamp NOT NULL, \`idProveedor\` int NULL, UNIQUE INDEX \`IDX_2da210b34325c2319d784a32d4\` (\`codigo\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
         await queryRunner.query(`CREATE TABLE \`estado-financiero\` (\`id\` int NOT NULL AUTO_INCREMENT, \`Periodo\` varchar(255) NOT NULL, \`Tipo\` varchar(255) NOT NULL, PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);

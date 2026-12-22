@@ -1,10 +1,14 @@
 import { Inventario } from '../../inventario/entities/inventario.entity';
 import { Sucursale } from '../../sucursales/entities/sucursale.entity';
 import { AsientoContable } from '../../asiento-contable/entities/asiento-contable.entity';
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn,OneToMany } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn,OneToMany } from 'typeorm';
 
 
 @Entity('usuarios')
+@Index('UQ_usuarios_nombre', ['nombre'], { unique: true })
+@Index('UQ_usuarios_ci', ['Ci'], { unique: true })
+@Index('UQ_usuarios_celular', ['Celular'], { unique: true })
+@Index('UQ_usuarios_email', ['email'], { unique: true })
 export class Usuario {
   @PrimaryGeneratedColumn()
   id: number;

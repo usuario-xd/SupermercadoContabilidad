@@ -1,8 +1,9 @@
-import { Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { Inventario } from '../../inventario/entities/inventario.entity';
 import { Proveedor } from '../../proveedor/entities/proveedor.entity';
 
 @Entity('productos')
+@Index('UQ_productos_nombre', ['nombre'], { unique: true })
 export class Producto {
   @PrimaryGeneratedColumn()
   id: number;

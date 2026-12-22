@@ -7,5 +7,5 @@ export class CreateProductoDto {
     stockMinimo: number;
     estado: string;
     fechaVencimiento: Date;
-    fechaIngreso: Date;
+    idProveedor: number;
 }

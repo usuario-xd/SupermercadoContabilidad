@@ -1,7 +1,10 @@
-import { Column, Entity, OneToMany, PrimaryGeneratedColumn } from "typeorm";
+import { Column, Entity, Index, OneToMany, PrimaryGeneratedColumn } from "typeorm";
 import { Venta } from '../../venta/entities/venta.entity';
 
 @Entity('clientes')
+@Index('UQ_clientes_ci', ['Ci'], { unique: true })
+@Index('UQ_clientes_telefono', ['NumeroReferecnia'], { unique: true })
+@Index('UQ_clientes_nombre', ['Nombre', 'Apellido'], { unique: true })
 export class Cliente {
   @PrimaryGeneratedColumn()
   id: number;

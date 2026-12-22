@@ -18,12 +18,15 @@ export class VentaService {
 
   async create(dto: CreateVentaDto): Promise<Venta> {
     dto = normalizarOperacion(dto);
+    if (dto.TipoPago === 'QR') {
+      throw new BadRequestException('El pago con QR ya no está disponible para las ventas.');
+    }
     return this.dataSource.transaction(async (manager) => {
       const cliente = await manager.getRepository(Cliente).findOneBy({ id: dto.idCliente });
       if (!cliente) throw new NotFoundException(`Cliente con id ${dto.idCliente} no encontrado`);
 
       const { idCliente, ...fields } = dto;
-      const venta = manager.getRepository(Venta).create({ ...fields, Cliente: cliente });
+      const venta = manager.getRepository(Venta).create({ ...fields, Fecha: new Date(), Cliente: cliente });
       const saved = await manager.getRepository(Venta).save(venta);
       if (saved.Estado !== 'Anulado') await adjustInventory(manager, saved.Items ?? [], -1);
       return saved;
@@ -67,7 +70,8 @@ export class VentaService {
         await adjustInventory(manager, venta.Items ?? [], -1);
       }
 
-      Object.assign(venta, dto);
+      if (dto.Estado !== undefined) venta.Estado = dto.Estado;
+      if (dto.Pagado !== undefined) venta.Pagado = dto.Pagado;
       return repository.save(venta);
     });
   }

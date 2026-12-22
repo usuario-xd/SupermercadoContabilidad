@@ -3,7 +3,7 @@ Nombre: string;
 Apellido: string;
 Ci: string;
 NumeroReferecnia: number;
-Correo: string;
+Correo?: string;
 Credito: number;
 FechaNacimineto: Date;
 }

@@ -1,9 +1,9 @@
 export class CreateProveedorDto {
     nombre: string;
     apellido: string;
-    telefono: string;
+    telefono: number | string;
     Correo: string;
-    Nit: string;
+    Nit: number | string;
     Producto_que_provee: string;
     estado: string;
 }

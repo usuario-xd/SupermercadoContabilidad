@@ -1,8 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { adjustInventory } from '../common/inventory-adjustment';
 import { normalizarOperacion } from '../common/normalizar-operacion';
+import { Producto } from '../producto/entities/producto.entity';
 import { Proveedor } from '../proveedor/entities/proveedor.entity';
 import { CreateCompraDto } from './dto/create-compra.dto';
 import { UpdateCompraDto } from './dto/update-compra.dto';
@@ -22,8 +23,27 @@ export class CompraService {
       const proveedor = await manager.getRepository(Proveedor).findOneBy({ id: dto.idProveedor });
       if (!proveedor) throw new NotFoundException(`Proveedor con id ${dto.idProveedor} no encontrado`);
 
+      const productos = await manager.getRepository(Producto).find({
+        where: { id: In([...new Set(dto.Items.map((item) => item.productoId))]) },
+        relations: { Proveedor: true },
+      });
+      const productosPorId = new Map(productos.map((producto) => [producto.id, producto]));
+      for (const item of dto.Items) {
+        const producto = productosPorId.get(item.productoId);
+        if (!producto) {
+          throw new NotFoundException(`Producto con id ${item.productoId} no encontrado`);
+        }
+        if (producto.Proveedor?.id !== proveedor.id) {
+          throw new BadRequestException(`El proveedor seleccionado no ofrece el producto "${producto.nombre}".`);
+        }
+      }
+
       const { idProveedor, ...fields } = dto;
-      const compra = manager.getRepository(Compra).create({ ...fields, Proveedor: proveedor });
+      const compra = manager.getRepository(Compra).create({
+        ...fields,
+        Fecha: new Date(),
+        Proveedor: proveedor,
+      });
       const saved = await manager.getRepository(Compra).save(compra);
       if (saved.Estado !== 'Anulado') {
         await adjustInventory(manager, saved.Items, 1);
@@ -68,7 +88,8 @@ export class CompraService {
       } else if (compra.Estado !== 'Anulado' && dto.Estado === 'Anulado') {
         await adjustInventory(manager, compra.Items, -1);
       }
-      Object.assign(compra, dto);
+      if (dto.Estado !== undefined) compra.Estado = dto.Estado;
+      if (dto.Pagado !== undefined) compra.Pagado = dto.Pagado;
       return repository.save(compra);
     });
   }
